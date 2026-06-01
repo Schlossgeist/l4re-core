@@ -59,9 +59,11 @@ Ldr_flags = {
 -- Flags for dataspace allocation via user_factory
 -- NOTE: keep constants in sync with l4re/include/mem_alloc
 Mem_alloc_flags = {
-  Continuous  = 1,
-  Pinned      = 2,
-  Super_pages = 4,
+  Continuous   = 0x01,
+  Pinned       = 0x02,
+  Super_pages  = 0x04,
+  -- Fixed_paddr  = 0x08,
+  Pinned_NoMMU = 0x10,
 }
 
 -- L4Re debug constants

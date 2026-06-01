@@ -61,11 +61,19 @@ public:
    */
   enum Mem_alloc_flags
   {
-    Continuous   = 0x01,  ///< Allocate physically contiguous memory
-    Pinned       = 0x02,  ///< Deprecated, use L4Re::Dma_space instead
-    Super_pages  = 0x04,  ///< Allocate super pages
-    Fixed_paddr  = 0x08,  ///< Allocate at fixed physical address. Only honored
-                          ///< on no-MMU systems. Will fail on MMU systems.
+    /* Allocate physically contiguous memory */
+    Continuous   = 1 << 0,
+    /* Deprecated, use L4Re::Dma_space instead */
+    Pinned       = 1 << 1,
+    /* Allocate super pages */
+    Super_pages  = 1 << 2,
+    /* Allocate at fixed physical address.
+       Only honored on no-MMU systems. Will fail on MMU systems. */
+    Fixed_paddr  = 1 << 3,
+    /* Pin regions of this memory.
+       Only honored on no-MMU systems with the MPUltiplex subsystem enabled.
+       Will fail on MMU systems. */
+    Pinned_NoMMU = 1 << 4,
   };
 
   /**
