@@ -282,6 +282,38 @@ public:
                          l4_utcb_t *utcb = l4_utcb()) noexcept
   { return l4_task_add_ku_mem_u(cap(), fpage, utcb); }
 
+  /**
+   * Set the residency class of an MPU region.
+   *
+   * \param addr       Address within the region.
+   * \param residency  New residency class, see #L4_task_mpu_residency.
+   * \utcb_def{utcb}
+   *
+   * \return Syscall return tag
+   *
+   * \pre The invoked Task capability must have the permission
+   *      #L4_CAP_FPAGE_W.
+   *
+   * See l4_task_mpu_set_residency() for details.
+   */
+  l4_msgtag_t mpu_set_residency(l4_addr_t addr, int residency,
+                                l4_utcb_t *utcb = l4_utcb()) noexcept
+  { return l4_task_mpu_set_residency_u(cap(), addr, residency, utcb); }
+
+  /**
+   * Get information about the MPU multiplexing of the task.
+   *
+   * \param[out] info  Information, only written on success.
+   * \utcb_def{utcb}
+   *
+   * \return Syscall return tag
+   *
+   * See l4_task_mpu_info() for details.
+   */
+  l4_msgtag_t mpu_info(l4_task_mpu_info_t *info,
+                       l4_utcb_t *utcb = l4_utcb()) noexcept
+  { return l4_task_mpu_info_u(cap(), info, utcb); }
+
 };
 }
 

@@ -326,6 +326,126 @@ l4_task_add_ku_mem_u(l4_cap_idx_t task, l4_fpage_t *ku_mem,
 L4_INLINE l4_msgtag_t
 l4_task_add_ku_mem(l4_cap_idx_t task, l4_fpage_t *ku_mem) L4_NOTHROW;
 
+/**
+ * \defgroup l4_task_mpu_api MPU multiplexing
+ * \ingroup  l4_task_api
+ * Control how the kernel multiplexes the hardware MPU regions of a task.
+ *
+ * On NoMMU systems with MPU multiplexing (MPUltiplex), a task may have more
+ * memory regions than the MPU provides. The kernel then loads regions on
+ * demand and evicts others. These functions give hints for the choice of the
+ * regions to evict. They are available on Task and Vm objects. Without MPU
+ * multiplexing, they fail with -#L4_ENOSYS.
+ *
+ * The kernel forms the regions from the mappings of the task: adjacent
+ * mappings with the same attributes form one region. Each region has a
+ * residency class, see #L4_task_mpu_residency. Merged regions get the higher
+ * class of both, and the parts of a split region keep the class. A mapping
+ * that creates a new region, for example after the attributes of a mapping
+ * changed, starts with #L4_TASK_MPU_NORMAL. So does a region that is unmapped
+ * completely and mapped again.
+ *
+ * Pinned regions and kernel-user memory share the hardware MPU regions that
+ * can be pinned, see l4_task_mpu_info_t. If a pinned region is split while
+ * there is no room for another pinned region, its upper part gets the class
+ * #L4_TASK_MPU_HIGH instead.
+ */
+
+/**
+ * Residency classes of MPU regions.
+ * \ingroup l4_task_mpu_api
+ *
+ * When the kernel has to evict a region, it picks one of the lowest class
+ * present. The values between #L4_TASK_MPU_HIGH and #L4_TASK_MPU_PINNED are
+ * reserved for further classes. A kernel that does not know a class rejects
+ * it with -#L4_EINVAL.
+ */
+enum L4_task_mpu_residency
+{
+  L4_TASK_MPU_LOW    = -1,  /**< Evict before regions of class normal. */
+  L4_TASK_MPU_NORMAL = 0,   /**< Default class of every region. */
+  L4_TASK_MPU_HIGH   = 1,   /**< Evict only if no region of a lower class is
+                                 evictable. */
+  L4_TASK_MPU_PINNED = 127, /**< Never evict while the task runs. */
+};
+
+/**
+ * Information about the MPU multiplexing of a task.
+ * \ingroup l4_task_mpu_api
+ *
+ * \see l4_task_mpu_info()
+ */
+typedef struct l4_task_mpu_info_t
+{
+  l4_umword_t hw_regions;       /**< Hardware MPU regions in use. */
+  l4_umword_t reserved_regions; /**< Regions reserved for the kernel. */
+  /** Maximum number of pinned regions, including kernel-user memory. */
+  l4_umword_t max_pinned;
+  /** Pinned regions, including kernel-user memory. */
+  l4_umword_t pinned_regions;
+  l4_umword_t faults;           /**< Multiplex faults (approximate). */
+  l4_umword_t evictions;        /**< Evicted regions (approximate). */
+} l4_task_mpu_info_t;
+
+/**
+ * \internal
+ */
+L4_INLINE l4_msgtag_t
+l4_task_mpu_set_residency_u(l4_cap_idx_t task, l4_addr_t addr, int residency,
+                            l4_utcb_t *u) L4_NOTHROW;
+
+/**
+ * Set the residency class of an MPU region.
+ * \ingroup l4_task_mpu_api
+ *
+ * \param task       Capability index of the task.
+ * \param addr       Address within the region.
+ * \param residency  New residency class, see #L4_task_mpu_residency.
+ *
+ * \return Syscall return tag
+ *
+ * \retval L4_EOK       Success.
+ * \retval -L4_EPERM    Insufficient permissions; see precondition.
+ * \retval -L4_EINVAL   Unknown residency class.
+ * \retval -L4_ENOENT   No region of the task contains `addr`.
+ * \retval -L4_ENOMEM   `residency` is #L4_TASK_MPU_PINNED, but the hardware
+ *                      MPU regions that can be pinned are taken by pinned
+ *                      regions and kernel-user memory.
+ * \retval -L4_ENOSYS   No MPU multiplexing.
+ *
+ * \pre The capability `task` must have the permission #L4_CAP_FPAGE_W.
+ *
+ * The whole region that contains `addr` gets the class, it is not split.
+ * Pinning a region that is pinned already, including kernel-user memory,
+ * always succeeds. To unpin a region, set another class. The change is
+ * effective on all CPUs when the function returns.
+ */
+L4_INLINE l4_msgtag_t
+l4_task_mpu_set_residency(l4_cap_idx_t task, l4_addr_t addr,
+                          int residency) L4_NOTHROW;
+
+/**
+ * \internal
+ */
+L4_INLINE l4_msgtag_t
+l4_task_mpu_info_u(l4_cap_idx_t task, l4_task_mpu_info_t *info,
+                   l4_utcb_t *u) L4_NOTHROW;
+
+/**
+ * Get information about the MPU multiplexing of a task.
+ * \ingroup l4_task_mpu_api
+ *
+ * \param      task  Capability index of the task.
+ * \param[out] info  Information, only written on success.
+ *
+ * \return Syscall return tag
+ *
+ * \retval L4_EOK       Success.
+ * \retval -L4_ENOSYS   No MPU multiplexing.
+ */
+L4_INLINE l4_msgtag_t
+l4_task_mpu_info(l4_cap_idx_t task, l4_task_mpu_info_t *info) L4_NOTHROW;
+
 
 /**
  * \internal
@@ -346,6 +466,18 @@ enum L4_task_ops
   L4_TASK_ADD_KU_MEM_OP    = 3UL,    /**< Add kernel-user memory */
   L4_TASK_LDT_SET_X86_OP   = 0x11UL, /**< x86: LDT set */
   L4_TASK_MAP_VGICC_ARM_OP = 0x12UL, /**< Arm: Map virtual GICC area */
+  L4_TASK_MPU_CTL_OP       = 0x13UL, /**< MPU multiplexing control */
+};
+
+/**
+ * Sub-operations of #L4_TASK_MPU_CTL_OP, passed in the second message
+ * register.
+ * \ingroup l4_protocol_ops
+ */
+enum L4_task_mpu_ctl_ops
+{
+  L4_TASK_MPU_SET_RESIDENCY_OP = 0UL, /**< Set residency class */
+  L4_TASK_MPU_INFO_OP          = 1UL, /**< Get information */
 };
 
 
@@ -427,6 +559,39 @@ l4_task_add_ku_mem_u(l4_cap_idx_t task, l4_fpage_t *ku_mem,
   return ret;
 }
 
+L4_INLINE l4_msgtag_t
+l4_task_mpu_set_residency_u(l4_cap_idx_t task, l4_addr_t addr, int residency,
+                            l4_utcb_t *u) L4_NOTHROW
+{
+  l4_msg_regs_t *v = l4_utcb_mr_u(u);
+  v->mr[0] = L4_TASK_MPU_CTL_OP;
+  v->mr[1] = L4_TASK_MPU_SET_RESIDENCY_OP;
+  v->mr[2] = addr;
+  v->mr[3] = (l4_umword_t)(l4_mword_t)residency;
+  return l4_ipc_call(task, u, l4_msgtag(L4_PROTO_TASK, 4, 0, 0), L4_IPC_NEVER);
+}
+
+L4_INLINE l4_msgtag_t
+l4_task_mpu_info_u(l4_cap_idx_t task, l4_task_mpu_info_t *info,
+                   l4_utcb_t *u) L4_NOTHROW
+{
+  l4_msg_regs_t *v = l4_utcb_mr_u(u);
+  l4_msgtag_t ret;
+  v->mr[0] = L4_TASK_MPU_CTL_OP;
+  v->mr[1] = L4_TASK_MPU_INFO_OP;
+  ret = l4_ipc_call(task, u, l4_msgtag(L4_PROTO_TASK, 2, 0, 0), L4_IPC_NEVER);
+  if (l4_error_u(ret, u) == 0 && l4_msgtag_words(ret) >= 6)
+    {
+      info->hw_regions       = v->mr[0];
+      info->reserved_regions = v->mr[1];
+      info->max_pinned       = v->mr[2];
+      info->pinned_regions   = v->mr[3];
+      info->faults           = v->mr[4];
+      info->evictions        = v->mr[5];
+    }
+  return ret;
+}
+
 
 
 L4_INLINE l4_msgtag_t
@@ -497,6 +662,19 @@ L4_INLINE l4_msgtag_t
 l4_task_add_ku_mem(l4_cap_idx_t task, l4_fpage_t *ku_mem) L4_NOTHROW
 {
   return l4_task_add_ku_mem_u(task, ku_mem, l4_utcb());
+}
+
+L4_INLINE l4_msgtag_t
+l4_task_mpu_set_residency(l4_cap_idx_t task, l4_addr_t addr,
+                          int residency) L4_NOTHROW
+{
+  return l4_task_mpu_set_residency_u(task, addr, residency, l4_utcb());
+}
+
+L4_INLINE l4_msgtag_t
+l4_task_mpu_info(l4_cap_idx_t task, l4_task_mpu_info_t *info) L4_NOTHROW
+{
+  return l4_task_mpu_info_u(task, info, l4_utcb());
 }
 
 #include <l4/sys/arch/task.h>
