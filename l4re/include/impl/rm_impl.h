@@ -44,20 +44,53 @@ Rm::attach(l4_addr_t *start, unsigned long size, Rm::Flags flags,
       || (flags & (F::Reserved | F::Kernel)))
     mem = L4::Ipc::Cap<L4Re::Dataspace>();
 
+  // The MPU residency class is not a matter of the region manager: it is set
+  // after mapping the region below (NoMMU only).
+  Flags const residency = flags & F::Mpu_residency_mask;
+  flags -= residency;
+
+#ifdef CONFIG_MMU
+  bool const eager = (flags & (F::Eager_map | F::No_eager_map)) == F::Eager_map;
+#else
+  bool const eager = !(flags & F::No_eager_map)
+                     && (mem.is_valid()
+                         || ((flags & F::Anonymous)
+                             && (flags & F::Rights_mask)));
+
+  // Without a mapping, there is no MPU region to set the class of.
+  if (residency && !eager)
+    return -L4_EINVAL;
+#endif
+
   char const n = '\0';
   l4_ret_t e = attach_t::call(c(), start, size, flags, mem, offs, align,
                               mem.cap().cap(), name ? name : &n, backing_offset);
   if (e < 0)
     return e;
 
-#ifdef CONFIG_MMU
-  if ((flags & (F::Eager_map | F::No_eager_map)) == F::Eager_map)
-#else
-  if (!(flags & F::No_eager_map)
-      && (mem.is_valid()
-          || ((flags & F::Anonymous) && (flags & F::Rights_mask))))
-#endif
+  if (eager)
     page_in(*start, size, flags.region_flags() & F::RWX, task);
+
+#ifndef CONFIG_MMU
+  if (residency)
+    {
+      int cls = L4_TASK_MPU_PINNED;
+      if (residency == F::Mpu_low)
+        cls = L4_TASK_MPU_LOW;
+      else if (residency == F::Mpu_high)
+        cls = L4_TASK_MPU_HIGH;
+
+      L4::Cap<L4::Task> const dst
+        = task.is_valid() ? task : L4::Cap<L4::Task>(This_task);
+      e = l4_error(dst->mpu_set_residency(*start, cls));
+      // Without MPU multiplexing, all mapped regions stay loaded.
+      if (e < 0 && e != -L4_ENOSYS)
+        {
+          detach(*start, size, nullptr, dst, Detach_exact);
+          return e;
+        }
+    }
+#endif
 
   return 0;
 }

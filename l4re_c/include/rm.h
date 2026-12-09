@@ -65,7 +65,15 @@ enum l4re_rm_flags_values {
   L4RE_RM_F_IN_AREA      = 0x040000, /**< Search only in area, or map into area */
   L4RE_RM_F_EAGER_MAP    = 0x080000, /**< Eagerly map the attached data space in. */
   L4RE_RM_F_NO_EAGER_MAP = 0x100000, /**< Prevent eager mapping of the attached data space. */
-  L4RE_RM_F_ATTACH_FLAGS = 0x1f0000, /**< Mask of all attach flags */
+
+  /** Mask of the MPU residency class of the attached region on NoMMU
+   *  systems, see L4Re::Rm::F::Mpu_residency_mask. */
+  L4RE_RM_F_MPU_RESIDENCY = 0x600000,
+  L4RE_RM_F_MPU_LOW       = 0x200000, /**< Residency class low */
+  L4RE_RM_F_MPU_HIGH      = 0x400000, /**< Residency class high */
+  L4RE_RM_F_MPU_PINNED    = 0x600000, /**< Pin the region */
+
+  L4RE_RM_F_ATTACH_FLAGS = 0x7f0000, /**< Mask of all attach flags */
 };
 
 typedef l4_uint32_t l4re_rm_flags_t;

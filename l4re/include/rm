@@ -120,8 +120,25 @@ public:
       /// Prevent eager mapping of the attached data space.
       No_eager_map = 0x100000,
 
+      /**
+       * MPU residency class of the attached region on NoMMU systems, see
+       * \ref l4_task_mpu_api. Ignored on MMU systems.
+       *
+       * The region must be mapped eagerly. The class applies to the MPU
+       * region that contains the attached region: adjacent regions with the
+       * same attributes may share an MPU region, then the last request wins.
+       * Bit 23 is reserved for further classes.
+       */
+      Mpu_residency_mask = 0x600000,
+      /// Residency class low, see #L4_TASK_MPU_LOW.
+      Mpu_low      = 0x200000,
+      /// Residency class high, see #L4_TASK_MPU_HIGH.
+      Mpu_high     = 0x400000,
+      /// Pin the region, see #L4_TASK_MPU_PINNED.
+      Mpu_pinned   = 0x600000,
+
       /// Mask of all attach flags.
-      Attach_mask  = 0x1f0000,
+      Attach_mask  = 0x7f0000,
     };
 
     friend void enum_bitops_enable(Attach_flags);
@@ -377,11 +394,17 @@ public:
    * \retval -L4_EPERM          Operation not allowed.
    * \retval -L4_EINVAL
    * \retval -L4_EADDRNOTAVAIL  The given address is not available.
+   * \retval -L4_ENOMEM         No room for another pinned MPU region (see
+   *                            #L4Re::Rm::F::Mpu_pinned).
    * \retval <0                 IPC errors
    *
    * Makes the whole or parts of a data space visible in the virtual memory
    * of the corresponding task. The corresponding region in the virtual
    * address space is backed with the contents of the dataspace.
+   *
+   * If setting the MPU residency class (#L4Re::Rm::F::Mpu_residency_mask)
+   * fails, the region is detached again. Without MPU multiplexing, the class
+   * is ignored.
    *
    * \note When searching for a free place in the virtual address space,
    * the space between \a start and the end of the virtual address space is
