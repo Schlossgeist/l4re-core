@@ -106,6 +106,19 @@ Flags for configuring the loading process of an application.
 \skipline Ldr_flags = {
 \until }
 
+The function \c Ldr_flags_mpu() returns the loader flags for the MPU
+multiplexing policy of an application on NoMMU systems, see
+\ref l4_task_mpu_api. It takes the residency class ("low", "normal", "high"
+or "pinned") of the regions of the text segments (all non-writable segments),
+the data segments (all writable segments) and the stack. Without MPU
+multiplexing, the classes have no effect.
+
+\code{.lua}
+L4.default_loader:start({ ldr_flags = L4.Ldr_flags_mpu{ text = "pinned",
+                                                        stack = "high" } },
+                        "rom/app");
+\endcode
+
 \subsection l4re_ned_startup Application Startup Details
 
 The central facility for starting a new task with Ned is

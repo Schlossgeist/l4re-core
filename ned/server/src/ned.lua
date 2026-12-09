@@ -56,6 +56,27 @@ Ldr_flags = {
   pinned_segs  = 0x4, -- L4RE_AUX_LDR_FLAG_PINNED_SEGS
 }
 
+-- Ldr flags for the MPU multiplexing policy on NoMMU systems: the residency
+-- class ("low", "normal", "high" or "pinned") of the regions of the text
+-- segments (non-writable), the data segments (writable) and the stack, e.g.
+-- Ldr_flags_mpu{ text = "pinned", stack = "high" }.
+-- NOTE: keep constants in sync with l4re/include/l4aux.h
+function Ldr_flags_mpu(classes)
+  local shifts = { text = 3, data = 5, stack = 7 };
+  local values = { normal = 0, low = 1, high = 2, pinned = 3 };
+  local flags = 0;
+  for target, class in pairs(classes) do
+    if shifts[target] == nil then
+      error("Ldr_flags_mpu: unknown target: " .. target, 2);
+    end
+    if values[class] == nil then
+      error("Ldr_flags_mpu: unknown residency class: " .. class, 2);
+    end
+    flags = flags | (values[class] << shifts[target]);
+  end
+  return flags;
+end
+
 -- Flags for dataspace allocation via user_factory
 -- NOTE: keep constants in sync with l4re/include/mem_alloc
 Mem_alloc_flags = {

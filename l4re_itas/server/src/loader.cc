@@ -58,6 +58,24 @@ static Entry_data __loader_entry;
 static L4::Cap<L4::Thread> app_thread;
 static Signal_manager sigmgr;
 
+/**
+ * Attach flags for the MPU residency class that the loader flags request for
+ * the regions of the field at `shift` (L4RE_AUX_LDR_FLAG_MPU_*_SHIFT).
+ */
+static L4Re::Rm::Flags
+mpu_residency(unsigned shift)
+{
+  static L4Re::Rm::Flags const classes[] =
+  {
+    L4Re::Rm::Flags(0),      // L4RE_AUX_LDR_MPU_DEFAULT
+    L4Re::Rm::F::Mpu_low,    // L4RE_AUX_LDR_MPU_LOW
+    L4Re::Rm::F::Mpu_high,   // L4RE_AUX_LDR_MPU_HIGH
+    L4Re::Rm::F::Mpu_pinned, // L4RE_AUX_LDR_MPU_PINNED
+  };
+  return classes[(Global::l4re_aux->ldr_flags >> shift)
+                 & L4RE_AUX_LDR_MPU_MASK];
+}
+
 static
 void unmap_stack_and_start()
 {
@@ -125,6 +143,9 @@ L4Re_app_model::prog_attach_ds(l4_addr_t addr, unsigned long size,
 {
   if (Global::l4re_aux->ldr_flags & L4RE_AUX_LDR_FLAG_EAGER_MAP)
     flags |= L4Re::Rm::F::Eager_map;
+
+  flags |= mpu_residency(flags.w() ? L4RE_AUX_LDR_FLAG_MPU_DATA_SHIFT
+                                   : L4RE_AUX_LDR_FLAG_MPU_TEXT_SHIFT);
 
   L4Re::chksys(_rm->attach(&addr, size, flags,
                            L4::Ipc::make_cap(ds, flags.cap_rights()),
@@ -194,6 +215,8 @@ L4Re_app_model::alloc_app_stack()
   L4Re::Rm::Flags flags(L4Re::Rm::F::Search_addr | L4Re::Rm::F::RW);
   if (Global::l4re_aux->ldr_flags & L4RE_AUX_LDR_FLAG_EAGER_MAP)
     flags |= L4Re::Rm::F::Eager_map;
+
+  flags |= mpu_residency(L4RE_AUX_LDR_FLAG_MPU_STACK_SHIFT);
 
 #ifdef CONFIG_MMU
   void *_s = reinterpret_cast<void*>(_stack.target_addr());
